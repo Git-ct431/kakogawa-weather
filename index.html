@@ -168,3 +168,651 @@
                 bottom: 6px;
                 left: 50%;
                 transform: translateX(-50%);
+            }
+
+            .table-style-1 tr.current-time-row td {
+                border-bottom: 0.2em solid var(--th-color) !important;
+            }
+
+            .val-zero {
+                color: var(--zero-color) !important;
+                opacity: 0.6;
+            }
+
+            body:not(.dark-mode) .temp-b3 { background-color: #cfe2f3; color: #0b3954; }
+            body:not(.dark-mode) .temp-b2 { background-color: #d9eaf7; color: #0b3954; }
+            body:not(.dark-mode) .temp-b1 { background-color: #e2f0fb; color: #1d4ed8; }
+            body:not(.dark-mode) .temp-b0 { background-color: #edf5fe; color: #1d4ed8; }
+            body:not(.dark-mode) .temp-g0 { background-color: #e2f4ed; color: #065f46; }
+            body:not(.dark-mode) .temp-g1 { background-color: #d1f2e1; color: #065f46; }
+            body:not(.dark-mode) .temp-g2 { background-color: #bbf7d0; color: #14532d; }
+            body:not(.dark-mode) .temp-g3 { background-color: #a7f3d0; color: #14532d; }
+            body:not(.dark-mode) .temp-r0 { background-color: #fef9c3; color: #713f12; }
+            body:not(.dark-mode) .temp-r1 { background-color: #fef08a; color: #713f12; }
+            body:not(.dark-mode) .temp-r2 { background-color: #fed7aa; color: #7c2d12; }
+            body:not(.dark-mode) .temp-r3 { background-color: #fdba74; color: #7c2d12; }
+            body:not(.dark-mode) .temp-r4 { background-color: #fecaca; color: #7f1d1d; }
+            body:not(.dark-mode) .temp-r5 { background-color: #fbcfe8; color: #831843; }
+
+            body.dark-mode .temp-b3 { background-color: #17324f; color: #9ac2ff; }
+            body.dark-mode .temp-b2 { background-color: #1a3c5a; color: #9ac2ff; }
+            body.dark-mode .temp-b1 { background-color: #1d4666; color: #92b8ea; }
+            body.dark-mode .temp-b0 { background-color: #215175; color: #9cdcfe; }
+            body.dark-mode .temp-g0 { background-color: #1b4d45; color: #9cdcfe; }
+            body.dark-mode .temp-g1 { background-color: #1e583c; color: #b5cea8; }
+            body.dark-mode .temp-g2 { background-color: #22642a; color: #b5cea8; }
+            body.dark-mode .temp-g3 { background-color: #20713b; color: #ffffff; }
+            body.dark-mode .temp-r0 { background-color: #575e24; color: #fef08a; }
+            body.dark-mode .temp-r1 { background-color: #6b531d; color: #fef08a; }
+            body.dark-mode .temp-r2 { background-color: #6b3e1d; color: #fed7aa; }
+            body.dark-mode .temp-r3 { background-color: #6b2b1d; color: #fdba74; }
+            body.dark-mode .temp-r4 { background-color: #6b1d1d; color: #fecaca; }
+            body.dark-mode .temp-r5 { background-color: #5c1836; color: #fbcfe8; }
+
+            .warning-summary { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--panel-border); border-radius: 4px; background-color: var(--warning-block-bg); font-size: 0.95rem; }
+            .warning-region-block { margin-bottom: 8px; background-color: var(--warning-block-bg); border: 1px solid var(--panel-border); padding: 6px 12px; border-radius: 4px; }
+            .warning-region-title { font-size: 1.05rem; color: var(--update-color); font-weight: bold; margin-bottom: 4px; border-bottom: 1px dotted var(--panel-border); padding-bottom: 2px; }
+            .warning-item-row { display: flex; gap: 10px; margin: 2px 0; font-size: 0.95rem; flex-wrap: wrap; align-items: center; }
+            .warning-badge { background-color: var(--badge-bg); color: var(--badge-color); border: 1px solid var(--badge-border); padding: 1px 6px; border-radius: 3px; font-size: 0.85rem; }
+            .warning-none { color: #858585; margin: 1px 0; }
+            ul { list-style-type: none; padding-left: 20px; margin: 4px 0; border-left: 1px dotted var(--panel-border); }
+            li.collapsed > ul { display: none; }
+            li { margin: 2px 0; }
+            .key { color: var(--key-color); font-weight: bold; }
+            .string { color: var(--string-color); }
+            .number { color: var(--number-color); }
+            .boolean, .null { color: var(--boolean-color); }
+            .type-tag { font-size: 0.8rem; color: var(--type-tag-color); margin-left: 6px; cursor: pointer; user-select: none; }
+            .toggle-btn { background: none; border: none; color: var(--toggle-color); cursor: pointer; font-family: monospace; font-size: 0.9rem; padding: 0 4px 0 0; }
+            .error { color: #f44747; }
+        `;
+        document.head.appendChild(style);
+
+        let lastKnownUpdateTime = null;
+        let isFirstLoad = true;
+        let pollTimer = null;
+        let isFetching = false;
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function toggleTheme() {
+            const isDark = document.body.classList.toggle('dark-mode');
+            localStorage.setItem('weather_tool_theme', isDark ? 'dark' : 'light');
+            const themeBtn = document.getElementById('theme-toggle-tab-btn');
+            if (themeBtn) {
+                themeBtn.textContent = isDark ? 'テーマ：ライト' : 'テーマ：ダーク';
+            }
+        }
+
+        function getTempClass(key, val) {
+            if (!key.includes('気温')) return '';
+            const num = parseFloat(val);
+            if (isNaN(num)) return '';
+            const idx = Math.floor(num / 3);
+            if (idx <= -2) return 'temp-b3';
+            if (idx === -1) return 'temp-b2';
+            if (idx === 0) return 'temp-b1';
+            if (idx === 1) return 'temp-b0';
+            if (idx === 2) return 'temp-g0';
+            if (idx === 3) return 'temp-g1';
+            if (idx === 4) return 'temp-g2';
+            if (idx === 5) return 'temp-g3';
+            if (idx === 6) return 'temp-r0';
+            if (idx === 7) return 'temp-r1';
+            if (idx === 8) return 'temp-r2';
+            if (idx === 9) return 'temp-r3';
+            if (idx === 10) return 'temp-r4';
+            return 'temp-r5';
+        }
+
+        const renderTable = (data, container, highlightIndex = -1, customClassFn = null, enableMonthBoundary = false, leftAlignColIndex = -1) => {
+            if (!data.length) return;
+            const keys = Object.keys(data[0]);
+
+            const tbodyHtml = data.map((h, rowIndex) => {
+                const rowClass = (rowIndex === highlightIndex) ? 'current-time-row' : '';
+                const hasBoundaryMarker = Boolean(h.月 || h.日付曜日 || h.日);
+                const rowStyle = (enableMonthBoundary && rowIndex > 0 && hasBoundaryMarker)
+                    ? ` style="border-top: 0.2em solid var(--table-border);"`
+                    : '';
+
+                const cellsHtml = keys.map((k, colIndex) => {
+                    const rawVal = h[k] ?? '-';
+                    let displayVal = String(rawVal);
+
+                    if ((colIndex === 0 || colIndex === 1) && rowIndex > 0) {
+                        const prevRawVal = data[rowIndex - 1][k] ?? '-';
+                        const prevDisplayVal = String(prevRawVal);
+                        if (displayVal === prevDisplayVal) {
+                            displayVal = '';
+                        }
+                    }
+
+                    let cls = customClassFn ? customClassFn(k, rawVal) : '';
+
+                    if (displayVal !== '' && (rawVal === 0 || rawVal === '0' || rawVal === 0.0)) {
+                        cls = cls ? `${cls} val-zero` : 'val-zero';
+                    }
+                    if (colIndex === leftAlignColIndex) {
+                        cls = cls ? `${cls} align-left` : 'align-left';
+                    }
+
+                    const classAttr = cls ? ` class="${escapeHtml(cls)}"` : '';
+                    return `<td${classAttr}>${escapeHtml(displayVal)}</td>`;
+                }).join('');
+
+                const classAttr = rowClass ? ` class="${escapeHtml(rowClass)}"` : '';
+                return `<tr${classAttr}${rowStyle}>${cellsHtml}</tr>`;
+            }).join('');
+
+            const theadHtml = keys.map((k, colIndex) => {
+                const alignClass = (colIndex === leftAlignColIndex) ? ' class="align-left"' : '';
+                return `<th${alignClass}><span>${escapeHtml(k)}</span></th>`;
+            }).join('');
+            container.innerHTML = `<table class="table-style-1"><thead><tr>${theadHtml}</tr></thead><tbody>${tbodyHtml}</tbody></table>`;
+        };
+
+        function findCurrentTimeIndex(rawDataList) {
+            if (!rawDataList || !rawDataList.length) return -1;
+            const now = Date.now();
+
+            let intervalMs = 3 * 60 * 60 * 1000;
+            if (rawDataList.length > 1 && rawDataList[0].時刻 && rawDataList[1].時刻) {
+                const t1 = new Date(rawDataList[0].時刻.replace('T', ' ') + '+09:00').getTime();
+                const t2 = new Date(rawDataList[1].時刻.replace('T', ' ') + '+09:00').getTime();
+                if (!isNaN(t1) && !isNaN(t2) && t2 > t1) {
+                    intervalMs = t2 - t1;
+                }
+            }
+
+            let matchedIndex = -1;
+            rawDataList.forEach((item, idx) => {
+                if (item.時刻) {
+                    const isoStr = item.時刻.replace('T', ' ') + '+09:00';
+                    const itemTime = new Date(isoStr).getTime();
+                    if (!isNaN(itemTime)) {
+                        const nextTime = itemTime + intervalMs;
+                        if (now >= itemTime && now < nextTime) {
+                            matchedIndex = idx;
+                        }
+                    }
+                }
+            });
+            return matchedIndex;
+        }
+
+        async function fetchAndUpdateViewer() {
+            if (isFetching) return;
+            isFetching = true;
+
+            const app = document.getElementById('app');
+
+            if (isFirstLoad) {
+                const header = document.createElement('header');
+
+                const headerLeft = document.createElement('div');
+                headerLeft.className = 'header-left';
+
+                const title = document.createElement('h1');
+                title.textContent = '天気ツール';
+                headerLeft.appendChild(title);
+
+                header.appendChild(headerLeft);
+
+                const headerRight = document.createElement('div');
+                headerRight.className = 'header-right';
+
+                const updateInfo = document.createElement('div');
+                updateInfo.id = 'update-info';
+                updateInfo.className = 'update-info';
+                updateInfo.textContent = '更新時刻を確認中...';
+                headerRight.appendChild(updateInfo);
+
+                header.appendChild(headerRight);
+                app.appendChild(header);
+
+                const tabNav = document.createElement('div');
+                tabNav.className = 'tab-nav';
+
+                const btnPage1 = document.createElement('button');
+                btnPage1.id = 'btn-page1';
+                btnPage1.className = 'tab-btn active';
+                btnPage1.textContent = 'P1: JSONデバッグ';
+                btnPage1.onclick = () => switchTab('page1', btnPage1);
+                tabNav.appendChild(btnPage1);
+
+                const btnPage2 = document.createElement('button');
+                btnPage2.id = 'btn-page2';
+                btnPage2.className = 'tab-btn';
+                btnPage2.textContent = 'P2: 1時間天気';
+                btnPage2.onclick = () => switchTab('page2', btnPage2);
+                tabNav.appendChild(btnPage2);
+
+                const btnPage3 = document.createElement('button');
+                btnPage3.id = 'btn-page3';
+                btnPage3.className = 'tab-btn';
+                btnPage3.textContent = 'P3: 3時間天気';
+                btnPage3.onclick = () => switchTab('page3', btnPage3);
+                tabNav.appendChild(btnPage3);
+
+                const btnPage4 = document.createElement('button');
+                btnPage4.id = 'btn-page4';
+                btnPage4.className = 'tab-btn';
+                btnPage4.textContent = 'P4: 10日天気';
+                btnPage4.onclick = () => switchTab('page4', btnPage4);
+                tabNav.appendChild(btnPage4);
+
+                const btnPage5 = document.createElement('button');
+                btnPage5.id = 'btn-page5';
+                btnPage5.className = 'tab-btn';
+                btnPage5.textContent = 'P5: 気象警報 (LV: -)';
+                btnPage5.onclick = () => switchTab('page5', btnPage5);
+                tabNav.appendChild(btnPage5);
+
+                const themeToggleTabBtn = document.createElement('button');
+                themeToggleTabBtn.id = 'theme-toggle-tab-btn';
+                themeToggleTabBtn.className = 'tab-btn';
+                const isCurrentDark = document.body.classList.contains('dark-mode');
+                themeToggleTabBtn.textContent = isCurrentDark ? 'テーマ：ライト' : 'テーマ：ダーク';
+                themeToggleTabBtn.onclick = toggleTheme;
+                tabNav.appendChild(themeToggleTabBtn);
+
+                app.appendChild(tabNav);
+
+                const pane1 = document.createElement('div');
+                pane1.id = 'pane-page1';
+                pane1.className = 'page-pane active';
+                const container1 = document.createElement('main');
+                container1.id = 'content-container';
+                pane1.appendChild(container1);
+                app.appendChild(pane1);
+
+                const pane2 = document.createElement('div');
+                pane2.id = 'pane-page2';
+                pane2.className = 'page-pane fixed-size-pane';
+                const container2 = document.createElement('div');
+                container2.id = 'weather-1h-container';
+                pane2.appendChild(container2);
+                pane2.onclick = () => openFullscreenOverlay(container2);
+                app.appendChild(pane2);
+
+                const pane3 = document.createElement('div');
+                pane3.id = 'pane-page3';
+                pane3.className = 'page-pane fixed-size-pane';
+                const container3 = document.createElement('div');
+                container3.id = 'weather-3h-container';
+                pane3.appendChild(container3);
+                pane3.onclick = () => openFullscreenOverlay(container3);
+                app.appendChild(pane3);
+
+                const pane4 = document.createElement('div');
+                pane4.id = 'pane-page4';
+                pane4.className = 'page-pane fixed-size-pane';
+                const container4 = document.createElement('div');
+                container4.id = 'weather-10d-container';
+                pane4.appendChild(container4);
+                pane4.onclick = () => openFullscreenOverlay(container4);
+                app.appendChild(pane4);
+
+                const pane5 = document.createElement('div');
+                pane5.id = 'pane-page5';
+                pane5.className = 'page-pane fixed-size-pane';
+                const container5 = document.createElement('div');
+                container5.id = 'weather-warnings-container';
+                pane5.appendChild(container5);
+                app.appendChild(pane5);
+            }
+
+            try {
+                const response = await fetch(`data.json?_=${Date.now()}`, { cache: 'no-store' });
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const jsonData = await response.json();
+
+                const currentUpdateTime = jsonData.my_json_updatetime || '不明';
+                const updateInfoEl = document.getElementById('update-info');
+                if (updateInfoEl) updateInfoEl.textContent = `データ更新時刻: ${currentUpdateTime}`;
+
+                const btnPage5 = document.getElementById('btn-page5');
+                if (btnPage5 && jsonData.my_jma_warning_kakogawa) {
+                    const warningLevel = jsonData.my_jma_warning_kakogawa["最大気象警報レベル"] ?? 0;
+                    btnPage5.textContent = `P5: 気象警報 (LV: ${warningLevel})`;
+                    if (warningLevel > 0) {
+                        btnPage5.classList.add('warning-level-high-tab');
+                    } else {
+                        btnPage5.classList.remove('warning-level-high-tab');
+                    }
+                }
+
+                if (isFirstLoad || lastKnownUpdateTime !== currentUpdateTime) {
+                    lastKnownUpdateTime = currentUpdateTime;
+
+                    document.getElementById('content-container').innerHTML = '';
+                    document.getElementById('content-container').appendChild(createDebugList(jsonData));
+
+                    document.getElementById('weather-1h-container').innerHTML = '';
+                    document.getElementById('weather-1h-container').appendChild(create1HourWeatherView(jsonData));
+
+                    document.getElementById('weather-3h-container').innerHTML = '';
+                    document.getElementById('weather-3h-container').appendChild(create3HourWeatherView(jsonData));
+
+                    document.getElementById('weather-10d-container').innerHTML = '';
+                    document.getElementById('weather-10d-container').appendChild(create10DayWeatherView(jsonData));
+
+                    document.getElementById('weather-warnings-container').innerHTML = '';
+                    document.getElementById('weather-warnings-container').appendChild(createWeatherWarningsView(jsonData));
+
+                    isFirstLoad = false;
+                }
+            } catch (error) {
+                if (isFirstLoad) {
+                    document.getElementById('content-container').innerHTML = `<span class="error">データの読み込みに失敗しました: ${escapeHtml(error.message)}</span>`;
+                } else {
+                    console.warn(`バックグラウンドでのデータ確認に失敗しました: ${error.message}`);
+                }
+            } finally {
+                isFetching = false;
+                if (!document.hidden) scheduleNextCheck();
+            }
+        }
+
+        function closeFullscreenOverlay() {
+            const overlay = document.getElementById('fullscreen-overlay');
+            if (overlay && overlay.parentNode) {
+                overlay.parentNode.removeChild(overlay);
+            }
+        }
+
+        function openFullscreenOverlay(sourceContainer) {
+            if (document.getElementById('fullscreen-overlay')) return;
+
+            const overlay = document.createElement('div');
+            overlay.id = 'fullscreen-overlay';
+
+            const innerWrapper = document.createElement('div');
+            innerWrapper.id = 'fullscreen-inner-wrapper';
+
+            const contentScale = document.createElement('div');
+            contentScale.id = 'fullscreen-content-scale';
+
+            contentScale.innerHTML = sourceContainer.innerHTML;
+            innerWrapper.appendChild(contentScale);
+            overlay.appendChild(innerWrapper);
+
+            overlay.onclick = closeFullscreenOverlay;
+            document.body.appendChild(overlay);
+
+            setTimeout(() => {
+                const wWidth = innerWrapper.clientWidth;
+                const wHeight = innerWrapper.clientHeight;
+                const iWidth = contentScale.scrollWidth;
+                const iHeight = contentScale.scrollHeight;
+
+                if (iWidth > 0 && iHeight > 0) {
+                    const scaleX = wWidth / iWidth;
+                    const scaleY = wHeight / iHeight;
+                    const scale = Math.min(scaleX, scaleY) * 0.99;
+                    contentScale.style.transform = `scale(${scale})`;
+                }
+            }, 30);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeFullscreenOverlay();
+            }
+        });
+
+        function switchTab(targetId, activeBtn) {
+            document.querySelectorAll('.tab-btn:not(#theme-toggle-tab-btn)').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.page-pane').forEach(pane => pane.classList.remove('active'));
+
+            const btn = activeBtn || document.getElementById(`btn-${targetId}`);
+            if (btn) btn.classList.add('active');
+            const targetPane = document.getElementById(`pane-${targetId}`);
+            if (targetPane) targetPane.classList.add('active');
+        }
+
+        window.addEventListener('resize', () => {
+            const overlayScale = document.getElementById('fullscreen-content-scale');
+            const overlayWrapper = document.getElementById('fullscreen-inner-wrapper');
+            if (overlayScale && overlayWrapper) {
+                overlayScale.style.transform = 'none';
+                const wWidth = overlayWrapper.clientWidth;
+                const wHeight = overlayWrapper.clientHeight;
+                const iWidth = overlayScale.scrollWidth;
+                const iHeight = overlayScale.scrollHeight;
+                if (iWidth > 0 && iHeight > 0) {
+                    const scale = Math.min(wWidth / iWidth, wHeight / iHeight) * 0.99;
+                    overlayScale.style.transform = `scale(${scale})`;
+                }
+            }
+        });
+
+        function scheduleNextCheck() {
+            if (pollTimer) clearTimeout(pollTimer);
+            let delayMs = 60000;
+            if (lastKnownUpdateTime && lastKnownUpdateTime !== '不明') {
+                const normalized = lastKnownUpdateTime.includes('T')
+                    ? lastKnownUpdateTime
+                    : lastKnownUpdateTime.replace(' ', 'T') + '+09:00';
+                const updateTimeMs = new Date(normalized).getTime();
+                if (!isNaN(updateTimeMs)) {
+                    const nowMs = Date.now();
+                    const tenMinutesMs = 10 * 60 * 1000;
+                    const elapsedMs = nowMs - updateTimeMs;
+                    delayMs = (elapsedMs < tenMinutesMs) ? Math.max(1000, tenMinutesMs - elapsedMs) : 60000;
+                }
+            }
+            pollTimer = setTimeout(fetchAndUpdateViewer, delayMs);
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                if (pollTimer) clearTimeout(pollTimer);
+                fetchAndUpdateViewer();
+            } else {
+                if (pollTimer) clearTimeout(pollTimer);
+            }
+        });
+
+        function create1HourWeatherView(data) {
+            const wrapper = document.createElement('div');
+            const sec = document.createElement('div');
+            sec.className = 'weather-section';
+            sec.innerHTML = '<h2>1時間ごとの天気</h2>';
+
+            if (data.my_weather_1h && data.my_weather_1h.length > 0) {
+                const container = document.createElement('div');
+                const limitedList = data.my_weather_1h.slice(0, 24);
+                const targetIndex = findCurrentTimeIndex(limitedList);
+                const detailsList = limitedList.map(h => h.詳細 || {});
+                renderTable(detailsList, container, targetIndex, getTempClass, true, 3);
+                sec.appendChild(container);
+            } else {
+                sec.innerHTML += '<p>データがありません。</p>';
+            }
+
+            wrapper.appendChild(sec);
+            return wrapper;
+        }
+
+        function create3HourWeatherView(data) {
+            const wrapper = document.createElement('div');
+            const sec = document.createElement('div');
+            sec.className = 'weather-section';
+            sec.innerHTML = '<h2>3時間ごとの天気</h2>';
+
+            if (data.my_weather_3h && data.my_weather_3h.length > 0) {
+                const container = document.createElement('div');
+                const targetIndex = findCurrentTimeIndex(data.my_weather_3h);
+                const detailsList = data.my_weather_3h.map(h => h.詳細 || {});
+                renderTable(detailsList, container, targetIndex, getTempClass, true, 3);
+                sec.appendChild(container);
+            } else {
+                sec.innerHTML += '<p>データがありません。</p>';
+            }
+
+            wrapper.appendChild(sec);
+            return wrapper;
+        }
+
+        function create10DayWeatherView(data) {
+            const wrapper = document.createElement('div');
+            const sec = document.createElement('div');
+            sec.className = 'weather-section';
+            sec.innerHTML = '<h2>10日間の天気</h2>';
+
+            if (data.my_weather_1day && data.my_weather_1day.length > 0) {
+                const container = document.createElement('div');
+                const detailsList = data.my_weather_1day.map(h => h.詳細 || {});
+                renderTable(detailsList, container, -1, getTempClass, false, 2);
+                sec.appendChild(container);
+            } else {
+                sec.innerHTML += '<p>データがありません。</p>';
+            }
+
+            wrapper.appendChild(sec);
+            return wrapper;
+        }
+
+        function createWeatherWarningsView(data) {
+            const wrapper = document.createElement('div');
+            const sec = document.createElement('div');
+            sec.className = 'weather-section';
+            sec.innerHTML = '<h2>気象警報・注意報</h2>';
+
+            const kakoInfo = data.my_jma_warning_kakogawa;
+            if (kakoInfo && typeof kakoInfo === 'object' && !Array.isArray(kakoInfo)) {
+                const maxLv = kakoInfo["最大気象警報レベル"] ?? 0;
+                const maxNames = kakoInfo["最大気象警報種類"] ?? "発令なし";
+                const summaryDiv = document.createElement('div');
+                summaryDiv.className = 'warning-summary';
+                summaryDiv.innerHTML = `<strong>加古川 最大レベル:</strong> ${escapeHtml(maxLv)} ／ <strong>対象:</strong> ${escapeHtml(maxNames)}`;
+                sec.appendChild(summaryDiv);
+            }
+
+            const regions = [
+                {
+                    key: 'my_jma_warning_kakogawa',
+                    label: '加古川',
+                    extractList: (val) => Array.isArray(val?.詳細) ? val.詳細 : []
+                },
+                {
+                    key: 'my_jma_warning_nanbu',
+                    label: '南部',
+                    extractList: (val) => Array.isArray(val) ? val : []
+                },
+                {
+                    key: 'my_jma_warning_hokubu',
+                    label: '北部',
+                    extractList: (val) => Array.isArray(val) ? val : []
+                }
+            ];
+
+            regions.forEach(reg => {
+                const regionBlock = document.createElement('div');
+                regionBlock.className = 'warning-region-block';
+
+                const titleDiv = document.createElement('div');
+                titleDiv.className = 'warning-region-title';
+                titleDiv.textContent = `${reg.label}：`;
+                regionBlock.appendChild(titleDiv);
+
+                const warningList = reg.extractList(data[reg.key]);
+
+                if (warningList.length > 0) {
+                    warningList.forEach(w => {
+                        const rowDiv = document.createElement('div');
+                        rowDiv.className = 'warning-item-row';
+                        const name = w["警報注意報名"] ?? JSON.stringify(w);
+                        const status = w["ステータス"] ?? '';
+                        const lv = w["警報レベル"] ?? '-';
+                        const typeName = w["データ型名称"] ?? '';
+
+                        let html = `<span><strong>${escapeHtml(name)}</strong></span>`;
+                        if (status) html += `<span class="warning-badge">${escapeHtml(status)}</span>`;
+                        html += `<span class="warning-badge">LV: ${escapeHtml(lv)}</span>`;
+                        if (typeName) html += `<span class="warning-badge">${escapeHtml(typeName)}</span>`;
+                        rowDiv.innerHTML = html;
+                        regionBlock.appendChild(rowDiv);
+                    });
+                } else {
+                    const noneDiv = document.createElement('div');
+                    noneDiv.className = 'warning-item-row warning-none';
+                    noneDiv.textContent = '発令なし';
+                    regionBlock.appendChild(noneDiv);
+                }
+
+                sec.appendChild(regionBlock);
+            });
+
+            wrapper.appendChild(sec);
+            return wrapper;
+        }
+
+        function createDebugList(data) {
+            const ul = document.createElement('ul');
+
+            for (const key in data) {
+                if (Object.prototype.hasOwnProperty.call(data, key)) {
+                    const value = data[key];
+                    const li = document.createElement('li');
+                    const type = typeof value;
+                    const isObjOrArray = value !== null && type === 'object';
+
+                    if (isObjOrArray) {
+                        li.classList.add('collapsed');
+
+                        const toggleBtn = document.createElement('button');
+                        toggleBtn.className = 'toggle-btn';
+                        toggleBtn.textContent = '▶';
+                        toggleBtn.onclick = () => {
+                            const isCollapsed = li.classList.toggle('collapsed');
+                            toggleBtn.textContent = isCollapsed ? '▶' : '▼';
+                        };
+                        li.appendChild(toggleBtn);
+
+                        const keySpan = document.createElement('span');
+                        keySpan.className = 'key';
+                        keySpan.textContent = key + ': ';
+                        li.appendChild(keySpan);
+
+                        const typeTag = document.createElement('span');
+                        typeTag.className = 'type-tag';
+                        typeTag.textContent = Array.isArray(value) ? `[Array(${value.length})]` : '{Object}';
+                        typeTag.onclick = () => {
+                            const isCollapsed = li.classList.toggle('collapsed');
+                            toggleBtn.textContent = isCollapsed ? '▶' : '▼';
+                        };
+                        li.appendChild(typeTag);
+
+                        li.appendChild(createDebugList(value));
+                    } else {
+                        const keySpan = document.createElement('span');
+                        keySpan.className = 'key';
+                        keySpan.textContent = key + ': ';
+                        li.appendChild(keySpan);
+
+                        const valSpan = document.createElement('span');
+                        valSpan.className = type;
+                        valSpan.textContent = JSON.stringify(value);
+                        li.appendChild(valSpan);
+                    }
+
+                    ul.appendChild(li);
+                }
+            }
+            return ul;
+        }
+
+        fetchAndUpdateViewer();
+    </script>
+</body>
+</html>
