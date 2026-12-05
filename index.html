@@ -275,11 +275,21 @@
         const renderTable = (data, container, highlightIndex = -1, customClassFn = null, enableMonthBoundary = false, leftAlignColIndex = -1) => {
             if (!data.length) return;
             const keys = Object.keys(data[0]);
+            const secondColKey = keys[1];
 
             const tbodyHtml = data.map((h, rowIndex) => {
                 const rowClass = (rowIndex === highlightIndex) ? 'current-time-row' : '';
-                const hasBoundaryMarker = Boolean(h.月 || h.日付曜日 || h.日);
-                const rowStyle = (enableMonthBoundary && rowIndex > 0 && hasBoundaryMarker)
+
+                let hasSecondColValue = false;
+                if (enableMonthBoundary && rowIndex > 0 && secondColKey !== undefined) {
+                    const secondVal = String(h[secondColKey] ?? '-');
+                    const prevSecondVal = String(data[rowIndex - 1][secondColKey] ?? '-');
+                    const isOmitted = (secondVal === prevSecondVal);
+                    const finalSecondVal = isOmitted ? '' : secondVal;
+                    hasSecondColValue = finalSecondVal !== '';
+                }
+
+                const rowStyle = (enableMonthBoundary && rowIndex > 0 && hasSecondColValue)
                     ? ` style="border-top: 0.2em solid var(--table-border);"`
                     : '';
 
@@ -672,7 +682,7 @@
             if (data.my_weather_1day && data.my_weather_1day.length > 0) {
                 const container = document.createElement('div');
                 const detailsList = data.my_weather_1day.map(h => h.詳細 || {});
-                renderTable(detailsList, container, -1, getTempClass, false, 2);
+                renderTable(detailsList, container, -1, getTempClass, true, 2);
                 sec.appendChild(container);
             } else {
                 sec.innerHTML += '<p>データがありません。</p>';
