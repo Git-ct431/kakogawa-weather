@@ -14,12 +14,34 @@ WEEKDAYS_JP = ["月", "火", "水", "木", "金", "土", "日"]
 
 # --- 天気コードと日本語名称のマッピング ---
 WEATHER_CODE_NAMES = {
-    0: "晴れ", 1: "晴れ", 2: "曇り", 3: "曇り", 45: "霧", 48: "霧 凍結", 
-    51: "L1 霧雨", 53: "L2 霧雨", 55: "L3 霧雨", 56: "L1 霧雨 凍結", 
-    57: "L2 霧雨 凍結", 61: "L1 雨", 63: "L2 雨", 65: "L3 雨", 66: "L1 雨 凍結", 
-    67: "L2 雨 凍結", 71: "L1 雪", 73: "L2 雪", 75: "L3 雪", 77: "L1 雪", 
-    80: "L1 雨 時々", 81: "L2 雨 時々", 82: "L3 雨 時々", 85: "L1 雪 時々", 
-    86: "L2 雪 時々", 95: "L1 雷", 96: "L2 雷 雹", 99: "L3 雷 雹"
+    0: "--  晴れ",
+    1: "--  晴れ",
+    2: "--  曇り",
+    3: "--  曇り",
+    45: "--  霧",
+    48: "--  霧 凍結",
+    51: "L1  霧雨",
+    53: "L2  霧雨",
+    55: "L3  霧雨",
+    56: "L1  霧雨 凍結",
+    57: "L2  霧雨 凍結",
+    61: "L1  雨",
+    63: "L2  雨",
+    65: "L3  雨",
+    66: "L1  雨 凍結",
+    67: "L2  雨 凍結",
+    71: "L1  雪",
+    73: "L2  雪",
+    75: "L3  雪",
+    77: "L1  雪",
+    80: "L1  雨 時々",
+    81: "L2  雨 時々",
+    82: "L3  雨 時々",
+    85: "L1  雪 時々",
+    86: "L2  雪 時々",
+    95: "L1  雷",
+    96: "L2  雷 雹",
+    99: "L3  雷 雹",
 }
 # -------------------------------------------------------
 
@@ -55,12 +77,12 @@ WARNING_CODE_LEVELS = {
     "32": 5, "33": 5, "35": 5, "36": 5, "37": 5, "38": 5, "39": 5
 }
 
-# 気圧変動のマッピング (4段階)
+# 🚨 新しいUI向けリスクレベルのマッピング (4段階)
 RISK_LEVEL_MAPPING = {
-    0: "安定",  # 旧 0, 1 (安定)
-    1: "変動", # 旧 2 (緩やかな変化)
+    0: "変化なし",  # 旧 0, 1 (安定)
+    1: "軽度の変動", # 旧 2 (緩やかな変化)
     2: "強く変動",  # 旧 3, 4 (中〜速い変化)
-    3: "急激変動" # 旧 5 (最も速い変化)
+    3: "極めて急激" # 旧 5 (最も速い変化)
 }
 
 
@@ -299,7 +321,7 @@ def fetch_hourly(lat, lon):
                 "weather_code_1h": weather_codes[i] if i < len(weather_codes) and weather_codes[i] is not None else 0,
             })
 
-        # 1時間あたりの気象数値を独自変数に入れる (New order: Month, DateWeekday, Hour, WeatherCodeName, Precip, Temp, Wind, PressureChange)
+        # 1時間あたりの気象数値を独自変数に入れる (New order: Month, Day, Hour, 天候, Precip, Temp, Wind, PressureChange)
         my_weather_1h = []
         for i, item in enumerate(base_1h_list):
             # Pressure history: Need at least 3 points (P_i, P_i-1, P_i-2)
@@ -325,8 +347,8 @@ def fetch_hourly(lat, lon):
             time_str = item["time_1h"]
             dt_fields = parse_datetime_fields(time_str)
             
-            # Combine Day and Weekday into DateWeekday
-            date_weekday = f"{dt_fields['日']}{dt_fields['曜日']}"
+            # Combine Day and Weekday into Day (Renamed field) - ADDING FULL-WIDTH SPACE
+            day_field = f"{dt_fields['日']}{'\u3000'}{dt_fields['曜日']}"
 
             is_midnight = (dt_fields["時"] == "00")
 
@@ -335,9 +357,9 @@ def fetch_hourly(lat, lon):
                 "年": dt_fields["年"],
                 "詳細": {
                     "月": dt_fields["月"] if is_midnight else "",
-                    "日付曜日": date_weekday, # 統合されたフィールド
+                    "日": day_field, # ★ 変更点: 全角空白を挿入
                     "時": dt_fields["時"],
-                    "天気コード名": WEATHER_CODE_NAMES.get(w_code, "不明な天気コード"),
+                    "天候": WEATHER_CODE_NAMES.get(w_code, "不明な天気コード"),
                     "降水量": round(item["precipitation_1h"]),
                     "気温": round(item["temperature_1h"]),
                     "風速": round(item["wind_speed_1h"]),
@@ -369,25 +391,25 @@ def fetch_hourly(lat, lon):
             max_pressure_risk_display = map_risk_score(max_internal_score)
             
             # 3時間分の天気コードから代表コードを決定 (最初の要素を採用)
-            rep_weather_code = chunk[0]["詳細"]["天気コード名"]
+            rep_weather_code = chunk[0]["詳細"]["天候"]
 
             time_str = base_1h_list[i]["time_1h"]
             dt_fields = parse_datetime_fields(time_str)
             
-            # Combine Day and Weekday into DateWeekday
-            date_weekday = f"{dt_fields['日']}{dt_fields['曜日']}"
+            # Combine Day and Weekday into Day (Renamed field) - ADDING FULL-WIDTH SPACE
+            day_field = f"{dt_fields['日']}{'\u3000'}{dt_fields['曜日']}"
 
             is_midnight_3h = (dt_fields["時"] == "00")
 
-            # New order: Month, DateWeekday, Hour, WeatherCodeName, Precip, Temp, Wind, PressureChange
+            # New order: Month, Day, Hour, 天候, Precip, Temp, Wind, PressureChange
             my_weather_3h.append({
                 "時刻": dt_fields["時刻"],
                 "年": dt_fields["年"],
                 "詳細": {
                     "月": dt_fields["月"] if is_midnight_3h else "",
-                    "日付曜日": date_weekday, # 統合されたフィールド
+                    "日": day_field, # ★ 変更点: 全角空白を挿入
                     "時": dt_fields["時"],
-                    "天気コード名": rep_weather_code,
+                    "天候": rep_weather_code,
                     "降水量": round(max_precip),
                     "気温": round(avg_temp),
                     "風速": round(max_wind),
@@ -460,8 +482,8 @@ def fetch_daily(lat, lon):
                 "年": dt_fields["年"],
                 "詳細": {
                     "月": dt_fields["月"], # 1. 月
-                    "日付曜日": f"{dt_fields['日']}{dt_fields['曜日']}", # 統合されたフィールド
-                    "天気コード名": WEATHER_CODE_NAMES.get(w_code, "不明な天気コード"), # 2. 天気コード名
+                    "日": f"{dt_fields['日']}{'\u3000'}{dt_fields['曜日']}", # ★ 変更点: 全角空白を挿入
+                    "天候": WEATHER_CODE_NAMES.get(w_code, "不明な天気コード"), # 2. 天気コード名
                     "降水量": round(p_sum) if isinstance(p_sum, (int, float)) else p_sum, # 3. 降水量
                     "最高気温": round(tmax) if isinstance(tmax, (int, float)) else tmax, # 4. 最高気温
                     "風速": round(wind) if isinstance(wind, (int, float)) else wind, # 5. 風速
@@ -475,65 +497,6 @@ def fetch_daily(lat, lon):
     except Exception as e:
         print(f"Open-Meteo daily general error: {e}")
         return {}
-
-
-def fetch_jma():
-    """Fetches JMA warning data. (変更なし)"""
-    try:
-        url = "https://www.jma.go.jp/bosai/warning/data/r8/280000.json"
-        res = requests.get(url, timeout=15)
-        res.raise_for_status()
-
-        raw_data = res.json()
-        parser = JMAHyogoParser(raw_data)
-
-        # Fetch specific area data
-        kakogawa_warnings = parser.get_warnings_by_area("2821000")
-
-        # Aggregate max level and names for Kakogawa City
-        if kakogawa_warnings:
-            valid_warnings = [w for w in kakogawa_warnings if w.get("警報レベル") is not None]
-            if valid_warnings:
-                max_level = max(w.get("警報レベル", 0) for w in valid_warnings)
-                max_names = "・".join(
-                    sorted(list(set(w.get("警報注意報名") for w in valid_warnings if w.get("警報レベル") == max_level)))
-                )
-            else:
-                max_level = 0
-                max_names = "発令なし"
-        else:
-            max_level = 0
-            max_names = "発令なし"
-
-        my_jma_warning_kakogawa = {
-            "最大気象警報レベル": max_level,
-            "最大気象警報種類": max_names,
-            "詳細": kakogawa_warnings
-        }
-
-        return {
-            "debug_jma_warning": raw_data,
-            "my_jma_warning_hyogo": parser.get_prefecture_headers(),
-            "my_jma_warning_nanbu": parser.get_warnings_by_area("280010"),
-            "my_jma_warning_hokubu": parser.get_warnings_by_area("280020"),
-            "my_jma_warning_kakogawa": my_jma_warning_kakogawa
-        }
-    except requests.exceptions.RequestException as e:
-        print(f"JMA warning fetch request error: {e}")
-        return {
-            "debug_jma_warning": [], "my_jma_warning_hyogo": [], "my_jma_warning_nanbu": [],
-            "my_jma_warning_hokubu": [], "my_jma_warning_kakogawa": {
-                "最大気象警報レベル": 0, "最大気象警報種類": "発令なし", "詳細": []
-            }
-        }
-    except Exception as e:
-        print(f"JMA warning general error: {e}")
-        return {
-            "debug_jma_warning": [], "my_jma_warning_hyogo": [], "my_jma_warning_nanbu": [],
-            "my_jma_warning_hokubu": [], "my_jma_warning_kakogawa": {
-                "最大気象警報レベル": 0, "最大気象警報種類": "発令なし", "詳細": []
-            }
-        }
 
 
 def fetch_weather_data():
